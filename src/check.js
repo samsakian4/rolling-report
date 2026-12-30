@@ -1,34 +1,43 @@
-import { fieldsFor, has, scrapOf, isTime } from './fields.js';
+import { fieldsFor, has, derive, isTime } from './fields.js';
+import { HOURS, mins, offset } from './date.js';
 
+// Each problem points at a field so the user can jump straight to it. `block` stops saving.
 export function problems(e) {
-  const d = e.data, out = [];
-  const missing = fieldsFor(e.machine, e.kind).filter(f => f.req && !has(d[f.key])).map(f => f.title);
-  if (Number(d.marks_new) + Number(d.marks_old || 0) > 0 && !has(d.mark_code)) missing.push('کد علامت');
-  if (missing.length) out.push('ناقص: ' + missing.join('، '));
-  if ((has(d.start) && !isTime(d.start)) || (has(d.end) && !isTime(d.end))) out.push('ساعت نامعتبر');
-  const s = scrapOf(d);
-  if (s !== '' && s < 0) out.push(`وزن خروجی و باقی‌مانده ${-s} کیلو بیشتر از ورودی`);
+  const d = derive(e.machine, e.kind, e.data), out = [];
+  const add = (key, text, block) => out.push({ key, text, block });
+  if (!e.machine) add('machine', 'دستگاه انتخاب نشده', true);
+  const fields = e.machine ? fieldsFor(e.machine, e.kind) : [];
+  for (const f of fields) {
+    if (f.type === 'time' && has(d[f.key]) && !isTime(d[f.key])) add(f.key, `${f.title} نادرست است`, true);
+    else if (f.req && !has(d[f.key])) add(f.type === 'auto' ? 'radius' : f.key, `${f.title} قید نشده`, f.must);
+  }
+  if (Number(d.marks_new || 0) + Number(d.marks_old || 0) > 0 && !has(d.mark_code)) add('mark_code', 'کد علامت قید نشده');
+  if (has(d.in_thickness) && has(d.out_thickness) && Number(d.in_thickness) < Number(d.out_thickness))
+    add('in_thickness', 'ضخامت ورودی نباید کمتر از ضخامت خروجی باشد', true);
+  if (has(d.scrap) && d.scrap < 0) add('radius', `وزن خروجی و باقی‌مانده ${-d.scrap} کیلو بیشتر از ورودی است`);
   return out;
 }
 
-const mins = t => +t.slice(0, 2) * 60 + +t.slice(3);
 const hm = m => `${String(Math.floor((m % 1440) / 60)).padStart(2,'0')}:${String(m % 60).padStart(2,'0')}`;
 
+export const byTime = (a, b) => a.report_date.localeCompare(b.report_date)
+  || (a.shift === b.shift ? 0 : a.shift === 'morning' ? -1 : 1)
+  || (isTime(a.data.start) ? offset(a.data.start, a.shift) : 9999) - (isTime(b.data.start) ? offset(b.data.start, b.shift) : 9999)
+  || a.machine.localeCompare(b.machine);
+
 // Gaps and overlaps of the recorded times, per date + shift + machine.
-export function coverage(entries, shifts) {
+export function coverage(entries) {
   const groups = new Map();
   for (const e of entries) {
     const k = [e.report_date, e.shift, e.machine].join('|');
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(e);
   }
-  return [...groups].map(([k, list]) => {
+  return [...groups].filter(([, l]) => HOURS[l[0].shift]).map(([k, list]) => {
     const [date, shift, machine] = k.split('|');
-    const [from, to] = shifts[shift], base = mins(from);
-    const length = (mins(to) - base + 1440) % 1440 || 1440;
+    const base = mins(HOURS[shift][0]), length = (mins(HOURS[shift][1]) - base + 1440) % 1440 || 1440;
     const spans = list.filter(e => isTime(e.data.start) && isTime(e.data.end)).map(e => {
-      let a = (mins(e.data.start) - base + 1440) % 1440;
-      if (a > 1260) a -= 1440;
+      const a = offset(e.data.start, shift);
       return [a, a + (mins(e.data.end) - mins(e.data.start) + 1440) % 1440];
     }).sort((x, y) => x[0] - y[0]);
     const issues = [], range = (a, b) => `${hm((base + a + 1440) % 1440)} تا ${hm((base + b + 1440) % 1440)} (${b - a} دقیقه)`;

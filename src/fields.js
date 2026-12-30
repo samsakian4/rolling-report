@@ -1,5 +1,5 @@
 export const MACHINES = [['Q2','Q2'],['Q3','Q3'],['Q4','Q4'],['Q5','Q5'],['D1','داپلر ۱'],['D2','داپلر ۲']];
-export const SHIFTS = [['morning','صبح'],['evening','عصر'],['night','شب']];
+export const SHIFTS = [['morning','صبح'],['night','شب']];
 export const KINDS = [['production','تولید'],['stop','توقف']];
 export const PASSES = [['middle','میانی'],['final','نهایی']];
 export const PROCESSES = [['doubling','دوبله'],['trim','تریم'],['rewind','بازپیچی']];
@@ -22,43 +22,59 @@ export const MARKS = ['پین هول','پارگی نواری','تلرانس ضخ
 
 const f = (key, title, type, extra = {}) => ({ key, title, type, ...extra });
 const num = (key, title, unit, extra) => f(key, title, 'number', { unit, ...extra });
-const start = f('start','ساعت شروع','time',{req:true}), end = f('end','ساعت پایان','time',{req:true});
-const stop = f('stop_code','کد توقف','choice',{options:STOPS, groups:true});
-const notes = f('notes','شرح عملیات / توضیحات','text');
 const R = { req: true };
+const start = f('start','ساعت شروع','time',R), end = f('end','ساعت پایان','time',R);
+const notes = f('notes','شرح عملیات / توضیحات','text');
+const radius = num('radius','شعاع آلومینیوم (از روی کر)','میلی‌متر',R);
+const outWeight = f('out_weight','وزن خروجی (محاسبه خودکار)','auto',{unit:'کیلو'});
+const scrap = f('scrap','ضایعات (خودکار)','auto',{unit:'کیلو'});
 const MILL = [
- f('pass','پاس','choice',{options:PASSES,req:true,must:true}),
+ f('pass','پاس','choice',{options:PASSES,chips:true,req:true,must:true}),
  f('coil','شماره کویل','coil',R),
- num('final_thickness','ضخامت نهایی','میکرون',R), num('width','عرض','میلی‌متر',R),
- num('in_thickness','ضخامت ورودی','میکرون',R), num('in_weight','وزن ورودی','کیلو',R),
- num('out_thickness','ضخامت خروجی','میکرون',R), num('out_weight','وزن خروجی','کیلو',R),
- num('remaining','باقی‌مانده','کیلو'), f('scrap','ضایعات (خودکار)','auto',{unit:'کیلو'}),
+ start, end,
+ num('final_thickness','ضخامت نهایی','میکرون',R),
+ num('in_thickness','ضخامت ورودی','میکرون',R), num('out_thickness','ضخامت خروجی','میکرون',R),
+ num('in_weight','وزن ورودی','کیلو',R), num('remaining','باقی‌مانده','کیلو'),
+ num('width','عرض','میلی‌متر',R), radius, outWeight, scrap,
  num('speed','میانگین سرعت دستگاه','',R), num('preload','فشار پریلود','',R),
  num('unwind','کشش بازکن','',R), num('rewind','کشش جمع‌کن','',R),
- f('banding','بندینگ','signed',R), start, end, stop,
+ f('banding','بندینگ','signed',R),
  num('marks_old','تعداد علامت از قبل',''), num('marks_new','تعداد علامت جدید',''),
  f('mark_code','کد علامت','choice',{options:MARKS}), notes
 ];
 const DOUBLER = [
- f('process','فرایند','choice',{options:PROCESSES,req:true}),
- f('coil','شماره کویل','coil',R), f('alloy','آلیاژ','coil',R),
- num('thickness','ضخامت','میکرون',R),
+ f('process','فرایند','choice',{options:PROCESSES,chips:true,req:true}),
+ f('coil','شماره کویل','coil',R),
+ start, end,
+ f('alloy','آلیاژ','coil',R), num('thickness','ضخامت','میکرون',R),
  num('in_width','عرض ورودی','میلی‌متر',R), num('out_width','عرض خروجی','میلی‌متر',R),
- num('in_weight','وزن ورودی','کیلو',R), num('out_weight','وزن خروجی','کیلو',R),
- num('remaining','باقی‌مانده','کیلو'), f('scrap','ضایعات (خودکار)','auto',{unit:'کیلو'}),
- num('speed','سرعت','',R), start, end, stop, notes
+ num('in_weight','وزن ورودی','کیلو',R), num('remaining','باقی‌مانده','کیلو'),
+ radius, outWeight, scrap,
+ num('speed','سرعت','',R), notes
 ];
-const STOP = [{...start}, {...end}, {...stop, req:true}, notes];
+const STOP = [f('stop_code','کد توقف','choice',{options:STOPS,groups:true,req:true,must:true}), start, end, notes];
 export const fieldsFor = (machine, kind) => kind === 'stop' ? STOP : isDoubler(machine) ? DOUBLER : MILL;
 export const has = v => v !== undefined && v !== null && String(v).trim() !== '';
-export function scrapOf(d) {
-  if (!has(d.in_weight) || !has(d.out_weight)) return '';
-  return Math.round((Number(d.in_weight) - Number(d.out_weight) - Number(d.remaining || 0)) * 1000) / 1000;
+const round = x => Math.round(x * 10) / 10;
+
+// Coil weight = volume of the aluminium ring on the steel core x density.
+export const CORE_DIAMETER = 235; // mm, outer diameter of the steel core
+export const DENSITY = 2.71;      // g/cm3
+export function weightOf(width, radius) {
+  const w = Number(width), r = Number(radius);
+  return w > 0 && r > 0 ? round(Math.PI * r * (CORE_DIAMETER + r) * w * DENSITY / 1e6) : '';
+}
+// Returns the data with the calculated fields filled in.
+export function derive(machine, kind, d) {
+  if (kind === 'stop') return d;
+  // records saved before radius existed keep their typed weight
+  const out = has(d.radius) ? weightOf(isDoubler(machine) ? d.out_width : d.width, d.radius) : d.out_weight ?? '';
+  const sc = has(d.in_weight) && has(out) ? round(Number(d.in_weight) - out - Number(d.remaining || 0)) : '';
+  return { ...d, out_weight: out, scrap: sc };
 }
 export const latin = s => String(s).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.');
 export const isTime = t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || '');
 export function show(field, d) {
-  if (field.type === 'auto') return scrapOf(d);
   if (field.type === 'choice') return has(d[field.key]) ? label(field.options, d[field.key]) : '';
   return d[field.key] ?? '';
 }
