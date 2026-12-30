@@ -34,7 +34,7 @@ function App() {
   if (state.loading) return <p class="center">…</p>;
   if (state.error) return <main class="center"><p>{state.error}</p><button onClick={refresh}>تلاش دوباره</button></main>;
   if (!state.me) return <Auth recovery={state.recovery} needProfile={state.needProfile} email={state.email} onDone={refresh} />;
-  if (!state.me.active) return <main class="center"><p>دسترسی شما غیرفعال شده است.</p><button onClick={logout}>خروج</button></main>;
+  if (!state.me.active) return <main class="center"><p>حساب شما هنوز توسط مدیر تأیید نشده یا غیرفعال است.</p><button class="primary" onClick={refresh}>بررسی دوباره</button><button onClick={logout}>خروج</button></main>;
   return <Home me={state.me} logout={logout} />;
 }
 

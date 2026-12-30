@@ -63,7 +63,7 @@ export function Manager({ me }) {
     </>}
     {tab === 'users' && <>
       {Object.values(people).map(p => <div class="card">
-        <h3>{fullName(p)} {!p.active && '(غیرفعال)'}</h3>
+        <h3>{fullName(p)} {!p.active && '(در انتظار تأیید / غیرفعال)'}</h3>
         <p>کد پرسنلی {p.personnel_code} · {p.email} · {p.role === 'manager' ? 'مدیر' : 'اپراتور'}</p>
         {p.id !== me.id && <div class="row">
           <button onClick={() => confirm('نقش تغییر کند؟') && act(() => api.db('rpc/rr_set_user', { method: 'POST', body: { p_id: p.id, p_role: p.role === 'manager' ? 'operator' : 'manager', p_active: p.active } }))}>{p.role === 'manager' ? 'تبدیل به اپراتور' : 'تبدیل به مدیر'}</button>

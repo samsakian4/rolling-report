@@ -89,3 +89,21 @@ grant execute on function public.rr_register_profile(text,text,text), public.rr_
 comment on table public.rr_profiles is 'OWNER: GitHub samsakian4/rolling-report (NOT foil-production). Do not alter, truncate or drop from another app.';
 comment on table public.rr_entries is 'OWNER: GitHub samsakian4/rolling-report (NOT foil-production). Do not alter, truncate or drop from another app.';
 comment on table public.rr_settings is 'OWNER: GitHub samsakian4/rolling-report (NOT foil-production). Do not alter, truncate or drop from another app.';
+
+-- 2026-12-30: registration now needs manager approval (public.foil_members belongs to foil-production-alborz)
+create or replace function public.rr_register_profile(p_first text, p_last text, p_code text) returns public.rr_profiles
+language plpgsql security definer set search_path = '' as $$
+declare r public.rr_profiles; uid uuid := auth.uid(); mail text; boss boolean;
+begin
+  if uid is null then raise exception 'not authenticated'; end if;
+  select * into r from public.rr_profiles where id = uid;
+  if found then return r; end if;
+  select email into mail from auth.users where id = uid;
+  perform pg_advisory_xact_lock(421);
+  boss := exists(select 1 from public.foil_members where user_id = uid)
+          and not exists(select 1 from public.rr_profiles where role = 'manager');
+  insert into public.rr_profiles(id, first_name, last_name, personnel_code, email, role, active)
+  values (uid, trim(p_first), trim(p_last), trim(p_code), mail, case when boss then 'manager' else 'operator' end, boss)
+  returning * into r;
+  return r;
+end $$;
