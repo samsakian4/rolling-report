@@ -14,6 +14,7 @@ function App() {
   const refresh = useCallback(async () => {
     try {
       const s = await api.session();
+      if (s && api.recovering) return setState({ recovery: true });
       if (!s?.user) { localStorage.removeItem('me'); localStorage.removeItem('mine'); return setState({}); }
       const [me] = await api.db(`profiles?id=eq.${s.user.id}`);
       if (me) localStorage.setItem('me', JSON.stringify(me));
@@ -23,7 +24,7 @@ function App() {
       setState(me && !e.status ? { me, offline: true } : { error: e.status === 401 ? '' : e.message });
     }
   }, []);
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => { api.onRecovery(refresh); refresh(); }, []);
   const logout = async () => {
     if (queue.pending(state.me.id).length && !confirm('گزارش ارسال‌نشده دارید. روی همین گوشی می‌ماند. خارج می‌شوید؟')) return;
     try { await api.signOut(); } catch (e) { return alert(e.message); }
@@ -32,7 +33,7 @@ function App() {
   };
   if (state.loading) return <p class="center">…</p>;
   if (state.error) return <main class="center"><p>{state.error}</p><button onClick={refresh}>تلاش دوباره</button></main>;
-  if (!state.me) return <Auth needProfile={state.needProfile} email={state.email} onDone={refresh} />;
+  if (!state.me) return <Auth recovery={state.recovery} needProfile={state.needProfile} email={state.email} onDone={refresh} />;
   if (!state.me.active) return <main class="center"><p>دسترسی شما غیرفعال شده است.</p><button onClick={logout}>خروج</button></main>;
   return <Home me={state.me} logout={logout} />;
 }
@@ -82,4 +83,4 @@ function Home({ me, logout }) {
 }
 
 render(<App />, document.getElementById('app'));
-if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js');
+if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js');

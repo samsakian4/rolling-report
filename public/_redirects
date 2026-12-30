@@ -1,2 +1,0 @@
-/auth/*  https://ep-spring-glitter-bgk76ixh.neonauth.c-9.eu-central-1.aws.neon.tech/neondb/auth/:splat  200
-/api/*   https://ep-spring-glitter-bgk76ixh.apirest.c-9.eu-central-1.aws.neon.tech/neondb/rest/v1/:splat  200
