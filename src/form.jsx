@@ -80,7 +80,11 @@ export function EntryForm({ initial, kind: newKind, focus, manager, entries, coi
   const sameShift = entries.filter(e => e.id !== initial?.id && e.report_date === when.date && e.shift === when.shift);
   const lastEnd = sameShift.filter(e => e.machine === machine && isTime(e.data.end))
     .sort((a, b) => offset(a.data.end, when.shift) - offset(b.data.end, when.shift)).at(-1)?.data.end;
-  const full = data.start === undefined && lastEnd ? { ...data, start: lastEnd } : data;
+  // the final thickness last recorded for this coil carries along the line until someone changes it
+  const thickKey = isDoubler(machine) ? 'thickness' : 'final_thickness';
+  const coilThick = history.map(e => e.data.final_thickness ?? e.data.thickness).find(has);
+  const autoThick = kind !== 'stop' && data[thickKey] === undefined && coilThick !== undefined;
+  const full = { ...data, ...(data.start === undefined && lastEnd && { start: lastEnd }), ...(autoThick && { [thickKey]: coilThick }) };
   const d = machine ? derive(machine, kind, full) : full;
   const entry = { ...initial, report_date: when.date, shift: when.shift, machine, kind, data: d };
   const issues = problems(entry);
@@ -89,7 +93,7 @@ export function EntryForm({ initial, kind: newKind, focus, manager, entries, coi
     if (initial && machine === initial.machine && data === initial.data) return;
     localStorage.setItem(key, JSON.stringify({ machine, data }));
   }, [machine, data]);
-  const coil = (d.coil || '').trim();
+  const coil = (data.coil || '').trim();
   useEffect(() => {
     setHistory([]);
     if (!coil) return;
@@ -147,6 +151,7 @@ export function EntryForm({ initial, kind: newKind, focus, manager, entries, coi
         {fields.map(f => <div key={f.key} data-key={f.key} class={'fld' + (f.chips || f.groups || f.type === 'text' ? ' wide' : '') + (asked && issues.some(p => p.key === f.key) ? ' err' : '')}>
           <label>{f.title}{f.unit && <small> ({f.unit})</small>}{f.req && f.type !== 'auto' && <i> *</i>}</label>
           <Control f={f} v={d[f.key] ?? ''} set={v => set(f.key, v)} />
+          {autoThick && f.key === thickKey && <small>از سابقه این کویل؛ قابل تغییر</small>}
           {f.key === 'out_weight' && <small>قطر کر {CORE_DIAMETER} · چگالی {DENSITY}</small>}
           {f.key === 'coil' && history.length > 0 && <details class="box" open>
             <summary>سابقه کویل {coil} ({history.length})</summary><Mini list={history} who={who} full /></details>}

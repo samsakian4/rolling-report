@@ -46,7 +46,7 @@ const DOUBLER = [
  f('process','فرایند','choice',{options:PROCESSES,chips:true,req:true}),
  f('coil','شماره کویل','coil',R),
  start, end,
- f('alloy','آلیاژ','coil',R), num('thickness','ضخامت','میکرون',R),
+ f('alloy','آلیاژ','coil',R), num('thickness','ضخامت نهایی','میکرون',R),
  num('in_width','عرض ورودی','میلی‌متر',R), num('out_width','عرض خروجی','میلی‌متر',R),
  num('in_weight','وزن ورودی','کیلو',R), num('remaining','باقی‌مانده','کیلو'),
  radius, outWeight, scrap,
