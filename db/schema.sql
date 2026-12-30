@@ -1,4 +1,7 @@
-create table public.profiles (
+-- Shared Supabase project: foil-production (iejlvamdxbapveeiihoi).
+-- This repo owns ONLY objects prefixed rr_. Never touch other tables from here.
+
+create table public.rr_profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   first_name text not null check (length(trim(first_name)) > 0),
   last_name text not null check (length(trim(last_name)) > 0),
@@ -8,9 +11,9 @@ create table public.profiles (
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
-create table public.entries (
+create table public.rr_entries (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid() references public.profiles(id),
+  user_id uuid not null default auth.uid() references public.rr_profiles(id),
   report_date date not null,
   shift text not null check (shift in ('morning','evening','night')),
   machine text not null check (machine in ('Q2','Q3','Q4','Q5','D1','D2')),
@@ -18,67 +21,71 @@ create table public.entries (
   data jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint mill_pass_required check (kind <> 'production' or machine not like 'Q%' or coalesce(data->>'pass','') in ('middle','final'))
+  constraint rr_mill_pass_required check (kind <> 'production' or machine not like 'Q%' or coalesce(data->>'pass','') in ('middle','final'))
 );
-create index entries_date_idx on public.entries(report_date, shift, machine);
-create table public.settings (
+create index rr_entries_date_idx on public.rr_entries(report_date, shift, machine);
+create table public.rr_settings (
   id int primary key default 1 check (id = 1),
   shifts jsonb not null
 );
-insert into public.settings(shifts) values ('{"morning":["07:00","15:00"],"evening":["15:00","23:00"],"night":["19:00","07:00"]}');
+insert into public.rr_settings(shifts) values ('{"morning":["07:00","15:00"],"evening":["15:00","23:00"],"night":["19:00","07:00"]}');
 
-create function public.my_role() returns text language sql stable security definer set search_path = '' as
-$$ select role from public.profiles where id = auth.uid() and active $$;
+create function public.rr_my_role() returns text language sql stable security definer set search_path = '' as
+$$ select role from public.rr_profiles where id = auth.uid() and active $$;
 
-create function public.register_profile(p_first text, p_last text, p_code text) returns public.profiles
+create function public.rr_register_profile(p_first text, p_last text, p_code text) returns public.profiles
 language plpgsql security definer set search_path = '' as $$
-declare r public.profiles; uid uuid := auth.uid(); mail text;
+declare r public.rr_profiles; uid uuid := auth.uid(); mail text;
 begin
   if uid is null then raise exception 'not authenticated'; end if;
-  select * into r from public.profiles where id = uid;
+  select * into r from public.rr_profiles where id = uid;
   if found then return r; end if;
   select email into mail from auth.users where id = uid;
   perform pg_advisory_xact_lock(421);
-  insert into public.profiles(id, first_name, last_name, personnel_code, email, role)
+  insert into public.rr_profiles(id, first_name, last_name, personnel_code, email, role)
   values (uid, trim(p_first), trim(p_last), trim(p_code), mail,
     case when exists(select 1 from public.profiles) then 'operator' else 'manager' end)
   returning * into r;
   return r;
 end $$;
 
-create function public.set_user(p_id uuid, p_role text, p_active boolean) returns void
+create function public.rr_set_user(p_id uuid, p_role text, p_active boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if public.my_role() is distinct from 'manager' then raise exception 'forbidden'; end if;
+  if public.rr_my_role() is distinct from 'manager' then raise exception 'forbidden'; end if;
   if p_id = auth.uid() then raise exception 'cannot change own access'; end if;
-  update public.profiles set role = p_role, active = p_active where id = p_id;
+  update public.rr_profiles set role = p_role, active = p_active where id = p_id;
 end $$;
 
-create function public.touch() returns trigger language plpgsql set search_path = '' as $$ begin new.updated_at = now(); return new; end $$;
-create trigger entries_touch before update on public.entries for each row execute function public.touch();
+create function public.rr_touch() returns trigger language plpgsql set search_path = '' as $$ begin new.updated_at = now(); return new; end $$;
+create trigger rr_entries_touch before update on public.rr_entries for each row execute function public.rr_touch();
 
-alter table public.profiles enable row level security;
-alter table public.entries enable row level security;
-alter table public.settings enable row level security;
+alter table public.rr_profiles enable row level security;
+alter table public.rr_entries enable row level security;
+alter table public.rr_settings enable row level security;
 
-create policy profiles_read on public.profiles for select to authenticated
-  using (id = auth.uid() or public.my_role() = 'manager');
-create policy entries_read on public.entries for select to authenticated
-  using ((user_id = auth.uid() and public.my_role() is not null) or public.my_role() = 'manager');
-create policy entries_insert on public.entries for insert to authenticated
-  with check (user_id = auth.uid() and public.my_role() is not null);
-create policy entries_update on public.entries for update to authenticated
-  using (user_id = auth.uid() and public.my_role() is not null)
+create policy rr_profiles_read on public.rr_profiles for select to authenticated
+  using (id = auth.uid() or public.rr_my_role() = 'manager');
+create policy rr_entries_read on public.rr_entries for select to authenticated
+  using ((user_id = auth.uid() and public.rr_my_role() is not null) or public.rr_my_role() = 'manager');
+create policy rr_entries_insert on public.rr_entries for insert to authenticated
+  with check (user_id = auth.uid() and public.rr_my_role() is not null);
+create policy rr_entries_update on public.rr_entries for update to authenticated
+  using (user_id = auth.uid() and public.rr_my_role() is not null)
   with check (user_id = auth.uid());
-create policy entries_delete on public.entries for delete to authenticated
-  using ((user_id = auth.uid() and public.my_role() is not null) or public.my_role() = 'manager');
-create policy settings_read on public.settings for select to authenticated using (public.my_role() is not null);
-create policy settings_write on public.settings for update to authenticated
-  using (public.my_role() = 'manager') with check (public.my_role() = 'manager');
+create policy rr_entries_delete on public.rr_entries for delete to authenticated
+  using ((user_id = auth.uid() and public.rr_my_role() is not null) or public.rr_my_role() = 'manager');
+create policy rr_settings_read on public.rr_settings for select to authenticated using (public.rr_my_role() is not null);
+create policy rr_settings_write on public.rr_settings for update to authenticated
+  using (public.rr_my_role() = 'manager') with check (public.rr_my_role() = 'manager');
 
-revoke all on public.profiles, public.entries, public.settings from anon, authenticated;
-grant select on public.profiles to authenticated;
-grant select, insert, update, delete on public.entries to authenticated;
-grant select, update on public.settings to authenticated;
-revoke execute on function public.register_profile(text,text,text), public.set_user(uuid,text,boolean), public.my_role() from public, anon;
-grant execute on function public.register_profile(text,text,text), public.set_user(uuid,text,boolean), public.my_role() to authenticated;
+revoke all on public.rr_profiles, public.rr_entries, public.rr_settings from anon, authenticated;
+grant select on public.rr_profiles to authenticated;
+grant select, insert, update, delete on public.rr_entries to authenticated;
+grant select, update on public.rr_settings to authenticated;
+revoke execute on function public.rr_register_profile(text,text,text), public.rr_set_user(uuid,text,boolean), public.rr_my_role() from public, anon;
+grant execute on function public.rr_register_profile(text,text,text), public.rr_set_user(uuid,text,boolean), public.rr_my_role() to authenticated;
+
+comment on table public.rr_profiles is 'OWNER: GitHub samsakian4/rolling-report (NOT foil-production). Do not alter, truncate or drop from another app.';
+comment on table public.rr_entries is 'OWNER: GitHub samsakian4/rolling-report (NOT foil-production). Do not alter, truncate or drop from another app.';
+comment on table public.rr_settings is 'OWNER: GitHub samsakian4/rolling-report (NOT foil-production). Do not alter, truncate or drop from another app.';

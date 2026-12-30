@@ -16,7 +16,7 @@ function App() {
       const s = await api.session();
       if (s && api.recovering) return setState({ recovery: true });
       if (!s?.user) { localStorage.removeItem('me'); localStorage.removeItem('mine'); return setState({}); }
-      const [me] = await api.db(`profiles?id=eq.${s.user.id}`);
+      const [me] = await api.db(`rr_profiles?id=eq.${s.user.id}`);
       if (me) localStorage.setItem('me', JSON.stringify(me));
       setState({ me, email: s.user.email, needProfile: !me });
     } catch (e) {
@@ -47,7 +47,7 @@ function Home({ me, logout }) {
   const reload = useCallback(async () => {
     const err = await queue.sync(me.id);
     try {
-      const rows = await api.db(`entries?user_id=eq.${me.id}&order=created_at.desc&limit=100`);
+      const rows = await api.db(`rr_entries?user_id=eq.${me.id}&order=created_at.desc&limit=100`);
       localStorage.setItem('mine', JSON.stringify(rows)); setMine(rows); setNote(err || '');
     } catch (e) { setNote(e.message); }
     setTick(t => t + 1);
@@ -74,7 +74,7 @@ function Home({ me, logout }) {
       {note && <p class="msg">{note}</p>}
       {all.map(e => <Card key={e.id} e={e} onEdit={() => setEditing(e)} onDelete={async () => {
         if (!confirm('این ردیف برای همیشه حذف شود؟')) return;
-        try { if (mine.some(m => m.id === e.id)) await api.db(`entries?id=eq.${e.id}`, { method: 'DELETE' }); queue.drop(e.id); } catch (x) { alert(x.message); }
+        try { if (mine.some(m => m.id === e.id)) await api.db(`rr_entries?id=eq.${e.id}`, { method: 'DELETE' }); queue.drop(e.id); } catch (x) { alert(x.message); }
         reload();
       }} />)}
       {!all.length && <p class="center">هنوز گزارشی ثبت نکرده‌اید.</p>}

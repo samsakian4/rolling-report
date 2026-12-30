@@ -17,8 +17,8 @@ export function Manager({ me }) {
   useEffect(() => {
     let live = true;
     setMsg('در حال دریافت…');
-    let q = `entries?report_date=gte.${f.from}&report_date=lte.${f.to}&order=report_date.desc,created_at.desc,id`;
-    Promise.all([api.dbAll(q), api.dbAll('profiles?order=last_name,id'), api.db('settings?id=eq.1')])
+    let q = `rr_entries?report_date=gte.${f.from}&report_date=lte.${f.to}&order=report_date.desc,created_at.desc,id`;
+    Promise.all([api.dbAll(q), api.dbAll('rr_profiles?order=last_name,id'), api.db('rr_settings?id=eq.1')])
       .then(([e, p, s]) => { if (live) { setRows(e); setPeople(Object.fromEntries(p.map(x => [x.id, x]))); setShifts(s[0].shifts); setMsg(''); } })
       .catch(e => live && setMsg(e.message));
     return () => live = false;
@@ -49,7 +49,7 @@ export function Manager({ me }) {
     {tab === 'reports' && <>
       <div class="stats"><div><b>{list.length}</b>ردیف</div><div><b>{sum('out_weight')}</b>خروجی (کیلو)</div><div><b>{sum('scrap')}</b>ضایعات (کیلو)</div><div><b>{list.filter(e => problems(e).length).length}</b>مشکل‌دار</div></div>
       {list.map(e => <Card key={e.id} e={e} who={fullName(people[e.user_id])}
-        onDelete={() => confirm('این ردیف برای همیشه حذف شود؟') && act(() => api.db(`entries?id=eq.${e.id}`, { method: 'DELETE' }))} />)}
+        onDelete={() => confirm('این ردیف برای همیشه حذف شود؟') && act(() => api.db(`rr_entries?id=eq.${e.id}`, { method: 'DELETE' }))} />)}
     </>}
     {tab === 'status' && <>
       <div class={'card ' + (silent.length ? 'warn' : 'ok')}><h3>اپراتورهای بدون گزارش در این بازه ({silent.length})</h3>
@@ -66,11 +66,11 @@ export function Manager({ me }) {
         <h3>{fullName(p)} {!p.active && '(غیرفعال)'}</h3>
         <p>کد پرسنلی {p.personnel_code} · {p.email} · {p.role === 'manager' ? 'مدیر' : 'اپراتور'}</p>
         {p.id !== me.id && <div class="row">
-          <button onClick={() => confirm('نقش تغییر کند؟') && act(() => api.db('rpc/set_user', { method: 'POST', body: { p_id: p.id, p_role: p.role === 'manager' ? 'operator' : 'manager', p_active: p.active } }))}>{p.role === 'manager' ? 'تبدیل به اپراتور' : 'تبدیل به مدیر'}</button>
-          <button onClick={() => confirm(p.active ? 'دسترسی قطع شود؟' : 'فعال شود؟') && act(() => api.db('rpc/set_user', { method: 'POST', body: { p_id: p.id, p_role: p.role, p_active: !p.active } }))}>{p.active ? 'غیرفعال کردن' : 'فعال کردن'}</button>
+          <button onClick={() => confirm('نقش تغییر کند؟') && act(() => api.db('rpc/rr_set_user', { method: 'POST', body: { p_id: p.id, p_role: p.role === 'manager' ? 'operator' : 'manager', p_active: p.active } }))}>{p.role === 'manager' ? 'تبدیل به اپراتور' : 'تبدیل به مدیر'}</button>
+          <button onClick={() => confirm(p.active ? 'دسترسی قطع شود؟' : 'فعال شود؟') && act(() => api.db('rpc/rr_set_user', { method: 'POST', body: { p_id: p.id, p_role: p.role, p_active: !p.active } }))}>{p.active ? 'غیرفعال کردن' : 'فعال کردن'}</button>
         </div>}
       </div>)}
-      {shifts && <ShiftSettings key={tick} shifts={shifts} onSave={s => act(() => api.db('settings?id=eq.1', { method: 'PATCH', body: { shifts: s } }))} />}
+      {shifts && <ShiftSettings key={tick} shifts={shifts} onSave={s => act(() => api.db('rr_settings?id=eq.1', { method: 'PATCH', body: { shifts: s } }))} />}
     </>}
   </>;
 }

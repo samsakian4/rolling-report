@@ -12,7 +12,7 @@ export function sync(uid) {
     for (const item of pending(uid)) {
       const { error: _, ...row } = item;
       try {
-        await db('entries?on_conflict=id', { method: 'POST', body: row, prefer: 'resolution=merge-duplicates' });
+        await db('rr_entries?on_conflict=id', { method: 'POST', body: row, prefer: 'resolution=merge-duplicates' });
         drop(row.id);
       } catch (e) {
         error = e.message;

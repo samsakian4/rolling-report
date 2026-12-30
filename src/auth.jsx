@@ -20,7 +20,7 @@ export function Auth({ needProfile, recovery, email: known, onDone }) {
     ev.preventDefault();
     const v = Object.fromEntries(new FormData(ev.currentTarget));
     const mail = (v.email || '').trim().toLowerCase(), pass = latin(v.password || '');
-    const profile = () => api.db('rpc/register_profile', { method: 'POST', body: { p_first: v.first, p_last: v.last, p_code: latin(v.code).trim() } })
+    const profile = () => api.db('rpc/rr_register_profile', { method: 'POST', body: { p_first: v.first, p_last: v.last, p_code: latin(v.code).trim() } })
       .catch(e => { throw /personnel_code|duplicate/.test(e.message) ? new api.ApiError('این کد پرسنلی قبلاً ثبت شده است', 409) : e; });
     setBusy(true); setMsg('');
     try {
