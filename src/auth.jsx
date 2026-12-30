@@ -20,14 +20,19 @@ export function Auth({ needProfile, recovery, email: known, onDone }) {
     ev.preventDefault();
     const v = Object.fromEntries(new FormData(ev.currentTarget));
     const mail = (v.email || '').trim().toLowerCase(), pass = latin(v.password || '');
-    const profile = () => api.db('rpc/rr_register_profile', { method: 'POST', body: { p_first: v.first, p_last: v.last, p_code: latin(v.code).trim() } })
-      .catch(e => { throw /personnel_code|duplicate/.test(e.message) ? new api.ApiError('این کد پرسنلی قبلاً ثبت شده است', 409) : e; });
+    const invite = latin(v.invite || '').trim();
+    const profile = () => api.db(invite ? 'rpc/rr_register_manager' : 'rpc/rr_register_profile', { method: 'POST',
+      body: { p_first: v.first, p_last: v.last, p_code: latin(v.code).trim(), ...(invite && { p_invite: invite }) } })
+      .catch(e => { throw /invalid_invite/.test(e.message) ? new api.ApiError('کد دعوت اشتباه، استفاده‌شده یا منقضی است', 400)
+        : /personnel_code|duplicate/.test(e.message) ? new api.ApiError('این کد پرسنلی قبلاً ثبت شده است', 409) : e; });
     setBusy(true); setMsg('');
     try {
       if (view === 'login') { await api.signIn(mail, pass); await onDone(); }
-      else if (view === 'register') {
+      else if (view === 'register' || view === 'manager') {
         if (pass !== latin(v.password2)) throw new api.ApiError('تکرار رمز یکسان نیست');
-        await api.signUp(mail, pass, `${v.first} ${v.last}`);
+        // an existing operator account may upgrade itself with an invite code
+        try { await api.signUp(mail, pass, `${v.first} ${v.last}`); }
+        catch (e) { if (view !== 'manager' || !['user_already_exists', 'email_exists'].includes(e.code)) throw e; await api.signIn(mail, pass); }
         try { await profile(); } finally { await onDone(); }
       }
       else if (view === 'profile') { await profile(); await onDone(); }
@@ -36,23 +41,25 @@ export function Auth({ needProfile, recovery, email: known, onDone }) {
     } catch (e) { setMsg(errorText(e)); }
     setBusy(false);
   }
-  const title = { login: 'ورود', register: 'ثبت‌نام', forgot: 'فراموشی رمز', reset: 'رمز جدید', profile: 'تکمیل مشخصات' }[view];
+  const title = { login: 'ورود', register: 'ثبت‌نام', manager: 'ثبت‌نام مدیر', forgot: 'فراموشی رمز', reset: 'رمز جدید', profile: 'تکمیل مشخصات' }[view];
   return <main class="auth">
     <h1>گزارش تولید</h1>
     <form onSubmit={submit} key={view} class="card">
       <h2>{title}</h2>
-      {(view === 'register' || view === 'profile') && <>
+      {['register','manager','profile'].includes(view) && <>
         <Input label="نام" name="first" autocomplete="given-name" />
         <Input label="نام خانوادگی" name="last" autocomplete="family-name" />
         <Input label="کد پرسنلی" name="code" inputmode="numeric" />
       </>}
-      {['login','register','forgot'].includes(view) && <Input label="ایمیل" name="email" type="email" dir="ltr" autocomplete="email" />}
-      {['login','register','reset'].includes(view) && <Input label={view === 'reset' ? 'رمز جدید' : 'رمز'} name="password" type="password" dir="ltr" minlength={view === 'login' ? undefined : 8} autocomplete={view === 'login' ? 'current-password' : 'new-password'} />}
-      {view === 'register' && <Input label="تکرار رمز" name="password2" type="password" dir="ltr" autocomplete="new-password" />}
+      {['login','register','manager','forgot'].includes(view) && <Input label="ایمیل" name="email" type="email" dir="ltr" autocomplete="email" />}
+      {['login','register','manager','reset'].includes(view) && <Input label={view === 'reset' ? 'رمز جدید' : 'رمز'} name="password" type="password" dir="ltr" minlength={view === 'login' ? undefined : 8} autocomplete={view === 'login' ? 'current-password' : 'new-password'} />}
+      {(view === 'register' || view === 'manager') && <Input label="تکرار رمز" name="password2" type="password" dir="ltr" autocomplete="new-password" />}
+      {view === 'manager' && <Input label="کد دعوت مدیر" name="invite" dir="ltr" autocomplete="off" />}
+      {view === 'profile' && <label>کد دعوت مدیر (فقط برای مدیران)<input name="invite" dir="ltr" autocomplete="off" /></label>}
       {msg && <p class="msg">{msg}</p>}
       <button class="primary" disabled={busy}>{busy ? '…' : title}</button>
-      {view === 'login' && <><button type="button" onClick={() => go('register')}>ثبت‌نام</button><button type="button" class="link" onClick={() => go('forgot')}>رمز را فراموش کرده‌ام</button></>}
-      {['register','forgot'].includes(view) && <button type="button" class="link" onClick={() => go('login')}>بازگشت به ورود</button>}
+      {view === 'login' && <><button type="button" onClick={() => go('register')}>ثبت‌نام اپراتور</button><button type="button" onClick={() => go('manager')}>ثبت‌نام مدیر</button><button type="button" class="link" onClick={() => go('forgot')}>رمز را فراموش کرده‌ام</button></>}
+      {['register','manager','forgot'].includes(view) && <button type="button" class="link" onClick={() => go('login')}>بازگشت به ورود</button>}
       {view === 'profile' && <><p dir="ltr">{known}</p><button type="button" class="link" onClick={async () => { await api.signOut().catch(() => {}); await onDone(); }}>خروج</button></>}
     </form>
   </main>;

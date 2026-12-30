@@ -107,3 +107,63 @@ begin
   returning * into r;
   return r;
 end $$;
+
+-- 2026-12-30: manager invite codes (migration rr_manager_invites)
+alter table public.rr_profiles add column is_owner boolean not null default false;
+update public.rr_profiles set is_owner = true where id = (select id from public.rr_profiles where role = 'manager' order by created_at limit 1);
+create table public.rr_invites (
+  id uuid primary key default gen_random_uuid(),
+  code_hash bytea not null unique,
+  created_by uuid not null references public.rr_profiles(id),
+  expires_at timestamptz not null default now() + interval '20 minutes',
+  used_by uuid references auth.users(id) on delete set null,
+  used_at timestamptz
+);
+alter table public.rr_invites enable row level security;
+revoke all on public.rr_invites from anon, authenticated;
+comment on table public.rr_invites is 'OWNER: GitHub samsakian4/rolling-report (NOT foil-production). Do not alter, truncate or drop from another app.';
+
+create function public.rr_create_invite() returns json language plpgsql security definer set search_path = '' as $$
+declare c text := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)); exp timestamptz := now() + interval '20 minutes';
+begin
+  if not exists(select 1 from public.rr_profiles where id = auth.uid() and is_owner and active) then raise exception 'forbidden'; end if;
+  delete from public.rr_invites where used_at is null;
+  insert into public.rr_invites(code_hash, created_by, expires_at) values (sha256(convert_to(c, 'utf8')), auth.uid(), exp);
+  return json_build_object('code', c, 'expires_at', exp);
+end $$;
+
+create function public.rr_register_manager(p_first text, p_last text, p_code text, p_invite text) returns public.rr_profiles
+language plpgsql security definer set search_path = '' as $$
+declare r public.rr_profiles; uid uuid := auth.uid(); mail text; inv uuid;
+begin
+  if uid is null then raise exception 'not authenticated'; end if;
+  select * into r from public.rr_profiles where id = uid;
+  if r.role = 'manager' then return r; end if;
+  update public.rr_invites set used_by = uid, used_at = now()
+    where code_hash = sha256(convert_to(upper(trim(p_invite)), 'utf8')) and used_at is null and expires_at > now()
+    returning id into inv;
+  if inv is null then raise exception 'invalid_invite'; end if;
+  if r.id is not null then
+    update public.rr_profiles set role = 'manager', active = true where id = uid returning * into r;
+  else
+    select email into mail from auth.users where id = uid;
+    insert into public.rr_profiles(id, first_name, last_name, personnel_code, email, role, active)
+    values (uid, trim(p_first), trim(p_last), trim(p_code), mail, 'manager', true) returning * into r;
+  end if;
+  return r;
+end $$;
+
+create or replace function public.rr_set_user(p_id uuid, p_role text, p_active boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare me public.rr_profiles; him public.rr_profiles;
+begin
+  select * into me from public.rr_profiles where id = auth.uid() and active;
+  select * into him from public.rr_profiles where id = p_id;
+  if me.role is distinct from 'manager' or him.id is null then raise exception 'forbidden'; end if;
+  if him.id = me.id or him.is_owner then raise exception 'cannot change this account'; end if;
+  if not me.is_owner and (him.role <> 'operator' or p_role <> 'operator') then raise exception 'forbidden'; end if;
+  update public.rr_profiles set role = p_role, active = p_active where id = p_id;
+end $$;
+
+revoke execute on function public.rr_create_invite(), public.rr_register_manager(text,text,text,text) from public, anon;
+grant execute on function public.rr_create_invite(), public.rr_register_manager(text,text,text,text) to authenticated;

@@ -62,17 +62,35 @@ export function Manager({ me }) {
       </div>)}
     </>}
     {tab === 'users' && <>
+      {me.is_owner && <Invite />}
       {Object.values(people).map(p => <div class="card">
         <h3>{fullName(p)} {!p.active && '(در انتظار تأیید / غیرفعال)'}</h3>
         <p>کد پرسنلی {p.personnel_code} · {p.email} · {p.role === 'manager' ? 'مدیر' : 'اپراتور'}</p>
-        {p.id !== me.id && <div class="row">
-          <button onClick={() => confirm('نقش تغییر کند؟') && act(() => api.db('rpc/rr_set_user', { method: 'POST', body: { p_id: p.id, p_role: p.role === 'manager' ? 'operator' : 'manager', p_active: p.active } }))}>{p.role === 'manager' ? 'تبدیل به اپراتور' : 'تبدیل به مدیر'}</button>
+        {p.id !== me.id && !p.is_owner && (me.is_owner || p.role === 'operator') && <div class="row">
+          {me.is_owner && <button onClick={() => confirm('نقش تغییر کند؟') && act(() => api.db('rpc/rr_set_user', { method: 'POST', body: { p_id: p.id, p_role: p.role === 'manager' ? 'operator' : 'manager', p_active: p.active } }))}>{p.role === 'manager' ? 'تبدیل به اپراتور' : 'تبدیل به مدیر'}</button>}
           <button onClick={() => confirm(p.active ? 'دسترسی قطع شود؟' : 'فعال شود؟') && act(() => api.db('rpc/rr_set_user', { method: 'POST', body: { p_id: p.id, p_role: p.role, p_active: !p.active } }))}>{p.active ? 'غیرفعال کردن' : 'فعال کردن'}</button>
         </div>}
       </div>)}
       {shifts && <ShiftSettings key={tick} shifts={shifts} onSave={s => act(() => api.db('rr_settings?id=eq.1', { method: 'PATCH', body: { shifts: s } }))} />}
     </>}
   </>;
+}
+
+function Invite() {
+  const [inv, setInv] = useState(null), [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (!inv) return;
+    const tick = () => setLeft(Math.max(0, Math.round((new Date(inv.expires_at) - Date.now()) / 1000)));
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [inv]);
+  const make = () => api.db('rpc/rr_create_invite', { method: 'POST', body: {} }).then(setInv).catch(e => alert(e.message));
+  return <div class="card"><h3>کد دعوت مدیر</h3>
+    <p>یک‌بار مصرف، اعتبار ۲۰ دقیقه. کد جدید، کد قبلی را باطل می‌کند.</p>
+    {inv && (left ? <><div class="auto" dir="ltr">{inv.code}</div><p class="center">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</p></> : <p class="msg">کد منقضی شد</p>)}
+    <button class="primary" onClick={make}>ساخت کد جدید</button>
+  </div>;
 }
 
 function ShiftSettings({ shifts, onSave }) {
