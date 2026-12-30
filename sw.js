@@ -1,4 +1,4 @@
-const C='app-celjsminn1rykh3cjsassetsindexDLw_3W1vcss',F=["/rolling-report/","/rolling-report/manifest.webmanifest","/rolling-report/icon-192.png","/rolling-report/assets/index-DYyaAkKt.js","/rolling-report/assets/exceljs.min-n1rykh3c.js","/rolling-report/assets/index-DLw_3W1v.css"];
+const C='app-celjsminkD2S3HznjsassetsindexDLw_3W1vcss',F=["/rolling-report/","/rolling-report/manifest.webmanifest","/rolling-report/icon-192.png","/rolling-report/assets/index-Cffu0CMQ.js","/rolling-report/assets/exceljs.min-kD2S3Hzn.js","/rolling-report/assets/index-DLw_3W1v.css"];
 addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>skipWaiting())));
 addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
