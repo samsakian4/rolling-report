@@ -53,7 +53,9 @@ const DOUBLER = [
  num('speed','سرعت','',R), notes
 ];
 const STOP = [f('stop_code','کد توقف','choice',{options:STOPS,groups:true,req:true,must:true}), start, end, notes];
-export const fieldsFor = (machine, kind) => kind === 'stop' ? STOP : isDoubler(machine) ? DOUBLER : MILL;
+// banding exists only on Q2
+const NO_BANDING = MILL.filter(f => f.key !== 'banding');
+export const fieldsFor = (machine, kind) => kind === 'stop' ? STOP : isDoubler(machine) ? DOUBLER : machine === 'Q2' ? MILL : NO_BANDING;
 export const has = v => v !== undefined && v !== null && String(v).trim() !== '';
 const round = x => Math.round(x * 10) / 10;
 

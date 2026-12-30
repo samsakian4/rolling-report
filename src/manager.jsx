@@ -13,7 +13,7 @@ let memory = null;
 
 export function Manager({ me, onEdit, onDelete }) {
   const today = currentShift().date;
-  const [ui, setUi] = useState(() => memory || { tab: 'reports', mode: 'all', device: 'Q2', f: { from: today, to: today, machine: '', shift: '', user: '' } });
+  const [ui, setUi] = useState(() => memory || { tab: 'reports', mode: 'all', device: 'Q2', f: { from: '', to: '', machine: '', shift: '', user: '' } });
   useEffect(() => { memory = ui; }, [ui]);
   const { tab, mode, device, f } = ui;
   const patch = x => setUi(u => ({ ...u, ...x }));
@@ -22,15 +22,15 @@ export function Manager({ me, onEdit, onDelete }) {
   const [msg, setMsg] = useState(''), [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true;
-    const load = () => Promise.all([api.dbAll(`rr_entries?report_date=gte.${f.from}&report_date=lte.${f.to}&order=created_at.desc,id`), api.dbAll('rr_profiles?order=last_name,id')])
+    const load = () => Promise.all([api.dbAll(`rr_entries?order=created_at.desc,id${f.from ? `&report_date=gte.${f.from}` : ''}${f.to ? `&report_date=lte.${f.to}` : ''}`), api.dbAll('rr_profiles?order=last_name,id')])
       .then(([e, p]) => { if (live) { setRows(e); setPeople(Object.fromEntries(p.map(x => [x.id, x]))); setMsg(''); } })
       .catch(e => live && setMsg(e.message));
     load();
-    const t = setInterval(() => document.visibilityState === 'visible' && load(), 30000);
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 60000);
     return () => { live = false; clearInterval(t); };
   }, [f.from, f.to, tick]);
 
-  const list = rows.filter(e => (!f.machine || e.machine === f.machine) && (!f.shift || e.shift === f.shift) && (!f.user || e.user_id === f.user)).sort(byTime);
+  const list = rows.filter(e => (!f.machine || e.machine === f.machine) && (!f.shift || e.shift === f.shift) && (!f.user || e.user_id === f.user)).sort((a, b) => b.report_date.localeCompare(a.report_date) || byTime(a, b));
   const shown = mode === 'all' ? list : list.filter(e => e.machine === device);
   const sum = k => Math.round(shown.reduce((s, e) => s + (Number(e.data[k]) || 0), 0) * 10) / 10;
   const select = (key, all, opts) => <select value={f[key]} onChange={e => setF({ ...f, [key]: e.target.value })}>
@@ -39,6 +39,8 @@ export function Manager({ me, onEdit, onDelete }) {
 
   const act = async fn => { try { await fn(); setTick(tick + 1); } catch (e) { alert(e.message); } };
   const silent = Object.values(people).filter(p => p.active && p.role === 'operator' && !rows.some(e => e.user_id === p.id));
+  const range = !f.from && !f.to ? 'همه تاریخ‌ها' : `${f.from ? jstr(f.from) : 'ابتدا'} تا ${f.to ? jstr(f.to) : 'انتها'}`;
+  const setRange = (k, v) => setF({ ...f, [k]: v, ...(k === 'from' && f.to && f.to < v && { to: v }), ...(k === 'to' && f.from && f.from > v && { from: v }) });
   const current = picked && rows.find(e => e.id === picked);
 
   const columns = mode === 'all'
@@ -51,14 +53,15 @@ export function Manager({ me, onEdit, onDelete }) {
     <nav class="tabs small">{[['reports','گزارش‌ها'],['status','وضعیت تکمیل'],['users','کاربران']].map(([k, t]) =>
       <button class={tab === k ? 'on' : ''} onClick={() => patch({ tab: k })}>{t}</button>)}</nav>
     {tab !== 'users' && <details class="card">
-      <summary><b>بازه و فیلتر</b> <small>{jstr(f.from)} تا {jstr(f.to)}</small></summary>
-      <div class="row"><span>از</span><DatePick value={f.from} onChange={v => setF({ ...f, from: v, to: f.to < v ? v : f.to })} /></div>
-      <div class="row"><span>تا</span><DatePick value={f.to} onChange={v => setF({ ...f, to: v, from: f.from > v ? v : f.from })} /></div>
+      <summary><b>بازه و فیلتر</b> <small>{range}</small></summary>
+      {[['from', 'از'], ['to', 'تا']].map(([k, t]) => <div class="row range"><span>{t}</span>
+        {f[k] ? <><DatePick value={f[k]} onChange={v => setRange(k, v)} /><button type="button" onClick={() => setF({ ...f, [k]: '' })}>✕</button></>
+          : <button type="button" onClick={() => setRange(k, today)}>{k === 'from' ? 'از اولین گزارش' : 'تا آخرین گزارش'} — انتخاب تاریخ</button>}</div>)}
       <div class="row">{select('machine', 'همه دستگاه‌ها', MACHINES)}{select('shift', 'همه شیفت‌ها', SHIFTS)}</div>
       <div class="row">{select('user', 'همه اپراتورها', Object.values(people).map(p => [p.id, fullName(p)]))}</div>
     </details>}
-    {tab !== 'users' && <div class="row quick"><button onClick={() => preset(0)}>امروز</button><button onClick={() => preset(1)}>دیروز و امروز</button><button onClick={() => preset(6)}>۷ روز</button><button onClick={() => preset(29)}>۳۰ روز</button>
-      <button class="primary" disabled={!list.length} onClick={() => exportExcel(list, people, f.from, f.to).catch(e => alert(e.message))}>اکسل</button></div>}
+    {tab !== 'users' && <div class="row quick"><button onClick={() => setF({ ...f, from: '', to: '' })}>همه</button><button onClick={() => preset(0)}>امروز</button><button onClick={() => preset(1)}>دیروز و امروز</button><button onClick={() => preset(6)}>۷ روز</button><button onClick={() => preset(29)}>۳۰ روز</button>
+      <button class="primary" disabled={!list.length} onClick={() => exportExcel(list, people, f.from, f.to).catch(e => alert(e.message))}>دانلود اکسل</button></div>}
     {msg && <p class="msg">{msg}</p>}
     {tab === 'reports' && <>
       <nav class="tabs small"><button class={mode === 'all' ? 'on' : ''} onClick={() => patch({ mode: 'all' })}>کلی (همه دستگاه‌ها)</button><button class={mode === 'device' ? 'on' : ''} onClick={() => patch({ mode: 'device' })}>تفکیکی</button></nav>
@@ -70,7 +73,7 @@ export function Manager({ me, onEdit, onDelete }) {
         <thead><tr><th>تاریخ</th><th>شیفت</th><th>شروع</th><th>پایان</th>{columns.map(c => <th>{c[0]}</th>)}</tr></thead>
         <tbody>{shown.map(e => <tr key={e.id} class={(e.kind === 'stop' ? 'is-stop ' : '') + (problems(e).length ? 'bad ' : '') + (picked === e.id ? 'sel' : '')}
           onClick={() => { setPicked(picked === e.id ? null : e.id); }}>
-          <td>{jstr(e.report_date).slice(5)}</td><td>{label(SHIFTS, e.shift)}</td><td>{e.data.start}</td><td>{e.data.end}</td>
+          <td>{jstr(e.report_date)}</td><td>{label(SHIFTS, e.shift)}</td><td>{e.data.start}</td><td>{e.data.end}</td>
           {columns.map(c => <td>{c[1](e)}</td>)}</tr>)}</tbody>
       </table></div>}
       {!shown.length && <p class="center">گزارشی در این بازه نیست.</p>}

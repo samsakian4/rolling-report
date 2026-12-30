@@ -40,7 +40,7 @@ export async function exportExcel(entries, people, from, to) {
   sheet('کنترل زمان', ['تاریخ','شیفت','دستگاه','تعداد ردیف','ردیف مشکل‌دار','کسری و اضافه زمان'],
     coverage(entries).map(c => [jstr(c.date), label(SHIFTS, c.shift), label(MACHINES, c.machine), c.count, c.bad, c.issues.join(' | ') || 'کامل']));
   const url = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `report-${jstr(from)}-${jstr(to)}.xlsx`.replaceAll('/', '') });
+  const a = Object.assign(document.createElement('a'), { href: url, download: (from || to ? `report-${from ? jstr(from) : 'start'}-${to ? jstr(to) : 'end'}.xlsx` : 'report-all.xlsx').replaceAll('/', '') });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }

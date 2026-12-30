@@ -57,10 +57,9 @@ function Control({ f, v, set }) {
   if (f.type === 'coil') return <CoilInput value={v} onChange={set} />;
   const clean = s => latin(s).replace(/[^\d.]/g, '');
   if (f.type === 'signed') {
-    const neg = String(v).startsWith('-'), abs = String(v).replace(/^[+-]/, '');
-    const put = (n, a) => set(a === '' ? (n ? '-' : '') : (n ? '-' : '+') + a);
-    return <div class="with-btn"><input data-nav dir="ltr" inputmode="decimal" enterkeyhint="next" value={abs} onInput={e => put(neg, clean(e.target.value))} />
-      <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => put(!neg, abs)}>{neg ? '−' : '+'}</button></div>;
+    const sign = /^[+-]/.test(v) ? v[0] : '', abs = String(v).replace(/^[+-]/, '');
+    const btn = (x, t) => <button type="button" class={sign === x ? 'on' : ''} onPointerDown={e => e.preventDefault()} onClick={() => set(x + abs)}>{t}</button>;
+    return <div class="with-btn">{btn('-', '−')}<input data-nav dir="ltr" inputmode="decimal" enterkeyhint="next" value={abs} onInput={e => set(sign + clean(e.target.value))} />{btn('+', '+')}</div>;
   }
   return <input data-nav dir="ltr" inputmode="decimal" enterkeyhint="next" value={v} onInput={e => set(clean(e.target.value))} />;
 }

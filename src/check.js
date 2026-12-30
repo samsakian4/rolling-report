@@ -9,6 +9,7 @@ export function problems(e) {
   const fields = e.machine ? fieldsFor(e.machine, e.kind) : [];
   for (const f of fields) {
     if (f.type === 'time' && has(d[f.key]) && !isTime(d[f.key])) add(f.key, `${f.title} نادرست است`, true);
+    else if (f.type === 'signed' && has(d[f.key]) && !/^[+-](\d|\.\d)/.test(d[f.key])) add(f.key, `مثبت یا منفی بودن ${f.title} را انتخاب کنید`, true);
     else if (f.req && !has(d[f.key])) add(f.type === 'auto' ? 'radius' : f.key, `${f.title} قید نشده`, f.must);
   }
   if (Number(d.marks_new || 0) + Number(d.marks_old || 0) > 0 && !has(d.mark_code)) add('mark_code', 'کد علامت قید نشده');
