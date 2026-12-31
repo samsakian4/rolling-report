@@ -25,8 +25,13 @@ const num = (key, title, unit, extra) => f(key, title, 'number', { unit, ...extr
 const R = { req: true };
 const start = f('start','ساعت شروع','time',R), end = f('end','ساعت پایان','time',R);
 const notes = f('notes','شرح عملیات / توضیحات','text');
-const radius = num('radius','شعاع آلومینیوم (از روی کر)','میلی‌متر',R);
-const outWeight = f('out_weight','وزن خروجی (محاسبه خودکار)','auto',{unit:'کیلو'});
+// the output coil and what is left of the input coil are each shown in their own box
+const OUT = { group: 'out' }, REM = { group: 'rem' };
+export const GROUPS = { out: 'اطلاعات کویل خروجی', rem: 'باقی‌مانده' };
+const radius = num('radius','شعاع خروجی','میلی‌متر',{...R, ...OUT});
+const outWeight = f('out_weight','وزن کویل خروجی (خودکار)','auto',{unit:'کیلو', ...OUT});
+const remaining = [num('rem_width','عرض باقی‌مانده','میلی‌متر',REM), num('rem_radius','شعاع باقی‌مانده','میلی‌متر',REM),
+ f('remaining','وزن باقی‌مانده (خودکار)','auto',{unit:'کیلو', ...REM})];
 const scrap = f('scrap','ضایعات (خودکار)','auto',{unit:'کیلو'});
 const MILL = [
  f('pass','پاس','choice',{options:PASSES,chips:true,req:true,must:true}),
@@ -34,8 +39,8 @@ const MILL = [
  start, end,
  num('final_thickness','ضخامت نهایی','میکرون',R),
  num('in_thickness','ضخامت ورودی','میکرون',R), num('out_thickness','ضخامت خروجی','میکرون',R),
- num('in_weight','وزن ورودی','کیلو',R), num('remaining','باقی‌مانده','کیلو'),
- num('width','عرض','میلی‌متر',R), radius, outWeight, scrap,
+ num('in_weight','وزن ورودی','کیلو',R),
+ num('width','عرض خروجی','میلی‌متر',{...R, ...OUT}), radius, outWeight, ...remaining, scrap,
  num('speed','میانگین سرعت دستگاه','',R), num('preload','فشار پریلود','',R),
  num('unwind','کشش بازکن','',R), num('rewind','کشش جمع‌کن','',R),
  f('banding','بندینگ','signed',R),
@@ -47,9 +52,8 @@ const DOUBLER = [
  f('coil','شماره کویل','coil',R),
  start, end,
  f('alloy','آلیاژ','coil',R), num('thickness','ضخامت نهایی','میکرون',R),
- num('in_width','عرض ورودی','میلی‌متر',R), num('out_width','عرض خروجی','میلی‌متر',R),
- num('in_weight','وزن ورودی','کیلو',R), num('remaining','باقی‌مانده','کیلو'),
- radius, outWeight, scrap,
+ num('in_width','عرض ورودی','میلی‌متر',R), num('in_weight','وزن ورودی','کیلو',R),
+ num('out_width','عرض خروجی','میلی‌متر',{...R, ...OUT}), radius, outWeight, ...remaining, scrap,
  num('speed','سرعت','',R), notes
 ];
 const STOP = [f('stop_code','کد توقف','choice',{options:STOPS,groups:true,req:true,must:true}), start, end, notes];
@@ -69,10 +73,11 @@ export function weightOf(width, radius) {
 // Returns the data with the calculated fields filled in.
 export function derive(machine, kind, d) {
   if (kind === 'stop') return d;
-  // records saved before radius existed keep their typed weight
-  const out = has(d.radius) ? weightOf(isDoubler(machine) ? d.out_width : d.width, d.radius) : d.out_weight ?? '';
-  const sc = has(d.in_weight) && has(out) ? round(Number(d.in_weight) - out - Number(d.remaining || 0)) : '';
-  return { ...d, out_weight: out, scrap: sc };
+  // records saved before these size fields existed keep their typed weights
+  const out = d.radius !== undefined ? weightOf(isDoubler(machine) ? d.out_width : d.width, d.radius) : d.out_weight ?? '';
+  const rem = d.rem_radius !== undefined || d.rem_width !== undefined ? weightOf(d.rem_width, d.rem_radius) : d.remaining ?? '';
+  const sc = has(d.in_weight) && has(out) ? round(Number(d.in_weight) - out - Number(rem || 0)) : '';
+  return { ...d, out_weight: out, remaining: rem, scrap: sc };
 }
 export const latin = s => String(s).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.');
 export const isTime = t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || '');

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
-import { fieldsFor, derive, has, latin, isTime, label, show, MACHINES, SHIFTS, STOP_GROUPS, isDoubler, CORE_DIAMETER, DENSITY } from './fields.js';
+import { fieldsFor, derive, has, latin, isTime, label, show, MACHINES, SHIFTS, STOP_GROUPS, isDoubler, CORE_DIAMETER, DENSITY, GROUPS } from './fields.js';
 import { problems, byTime } from './check.js';
 import { DatePick, Chips } from './ui.jsx';
 import { openShifts, currentShift, jlong, offset, clock, shiftEnd, GRACE } from './date.js';
@@ -110,6 +110,20 @@ export function EntryForm({ initial, kind: newKind, focus, manager, entries, coi
     el.querySelector('input,select,textarea,button')?.focus({ preventScroll: true });
   }
   useEffect(() => { if (focus) setTimeout(() => jump(focus), 100); }, []);
+  // the phone keyboard covers the lower part of the screen: keep the field being typed in above it
+  useEffect(() => {
+    const form = root.current, view = window.visualViewport;
+    let t;
+    const reveal = () => {
+      const el = document.activeElement;
+      if (!form.contains(el) || !el.matches('input,select,textarea')) return;
+      const r = el.getBoundingClientRect(), top = view?.offsetTop || 0, h = view?.height || innerHeight;
+      if (r.top < top + 80 || r.bottom > top + h * 0.6) scrollBy({ top: r.top - top - h * 0.3, behavior: 'smooth' });
+    };
+    const soon = () => { clearTimeout(t); t = setTimeout(reveal, 300); };
+    form.addEventListener('focusin', soon); view?.addEventListener('resize', soon);
+    return () => { clearTimeout(t); form.removeEventListener('focusin', soon); view?.removeEventListener('resize', soon); };
+  }, []);
 
   const set = (k, v) => setData(x => ({ ...x, [k]: v }));
   const pickMachine = m => { if (machine && isDoubler(m) !== isDoubler(machine)) setData({}); setMachine(m); localStorage.setItem('machine', JSON.stringify(m)); };
@@ -126,6 +140,21 @@ export function EntryForm({ initial, kind: newKind, focus, manager, entries, coi
   }
 
   const fields = machine ? fieldsFor(machine, kind) : [];
+  const field = f => <div key={f.key} data-key={f.key} class={'fld' + (f.chips || f.groups || f.type === 'text' || f.type === 'auto' && f.group ? ' wide' : '') + (asked && issues.some(p => p.key === f.key) ? ' err' : '')}>
+    <label>{f.title}{f.unit && <small> ({f.unit})</small>}{f.req && f.type !== 'auto' && <i> *</i>}</label>
+    <Control f={f} v={d[f.key] ?? ''} set={v => set(f.key, v)} />
+    {autoThick && f.key === thickKey && <small>از سابقه این کویل؛ قابل تغییر</small>}
+    {f.key === 'out_weight' && <small>قطر کر {CORE_DIAMETER} · چگالی {DENSITY}</small>}
+    {f.key === 'coil' && history.length > 0 && <details class="box" open>
+      <summary>سابقه کویل {coil} ({history.length})</summary><Mini list={history} who={who} full /></details>}
+  </div>;
+  // neighbouring fields of one group share a titled box
+  const blocks = fields.reduce((all, f) => {
+    const last = all.at(-1);
+    if (f.group && last?.group === f.group) last.list.push(f);
+    else all.push(f.group ? { group: f.group, list: [f] } : f);
+    return all;
+  }, []);
   return <main class="form-page">
     <header class="bar">
       <button type="button" class="link" onClick={onClose}>بستن</button>
@@ -147,14 +176,7 @@ export function EntryForm({ initial, kind: newKind, focus, manager, entries, coi
         <Mini list={sameShift.filter(e => e.machine === machine).sort(byTime)} who={who} />
       </details>}
       <div class="grid">
-        {fields.map(f => <div key={f.key} data-key={f.key} class={'fld' + (f.chips || f.groups || f.type === 'text' ? ' wide' : '') + (asked && issues.some(p => p.key === f.key) ? ' err' : '')}>
-          <label>{f.title}{f.unit && <small> ({f.unit})</small>}{f.req && f.type !== 'auto' && <i> *</i>}</label>
-          <Control f={f} v={d[f.key] ?? ''} set={v => set(f.key, v)} />
-          {autoThick && f.key === thickKey && <small>از سابقه این کویل؛ قابل تغییر</small>}
-          {f.key === 'out_weight' && <small>قطر کر {CORE_DIAMETER} · چگالی {DENSITY}</small>}
-          {f.key === 'coil' && history.length > 0 && <details class="box" open>
-            <summary>سابقه کویل {coil} ({history.length})</summary><Mini list={history} who={who} full /></details>}
-        </div>)}
+        {blocks.map(x => x.list ? <fieldset key={x.group} class="group"><legend>{GROUPS[x.group]}</legend><div class="grid">{x.list.map(field)}</div></fieldset> : field(x))}
       </div>
       {asked && issues.length > 0 && <div class="issues">
         {issues.map(p => <button type="button" onClick={() => jump(p.key)}>⚠ {p.text}</button>)}
