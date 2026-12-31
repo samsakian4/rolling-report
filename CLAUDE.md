@@ -5,3 +5,6 @@ The database is the Supabase project `foil-production` (`iejlvamdxbapveeiihoi`),
 - Never alter, truncate, drop or seed any table without that prefix.
 - `auth.users` is shared by both apps: do not delete users or add triggers on it.
 - Project-wide Auth settings affect both apps; ask the owner before changing them.
+
+## Working loop
+Follow `LOOP.md`. Run `npm test` before committing.
