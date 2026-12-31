@@ -6,7 +6,14 @@ export const pending = uid => JSON.parse(localStorage.getItem(KEY) || '[]').filt
 const write = q => localStorage.setItem(KEY, JSON.stringify(q));
 export const enqueue = e => write([...pending().filter(x => x.id !== e.id), e]);
 export const drop = id => write(pending().filter(x => x.id !== id));
-export const explain = m => /rr_window/.test(m) ? 'مهلت ثبت یا ویرایش این گزارش تمام شده است؛ به مدیر اطلاع دهید' : m;
+const REASONS = [
+  [/rr_window/, 'مهلت ثبت یا ویرایش این گزارش تمام شده است؛ به مدیر اطلاع دهید'],
+  [/rr_stale/, 'این گزارش روی سرور اصلاح جدیدتری دارد؛ تغییر شما اعمال نشد'],
+  [/rr_thickness_order/, 'ضخامت ورودی نباید کمتر از ضخامت خروجی باشد'],
+  [/rr_data_shape/, 'متن گزارش بیش از حد طولانی است'],
+  [/row-level security/, 'اجازه ثبت ندارید؛ به مدیر اطلاع دهید']
+];
+export const explain = m => REASONS.find(([r]) => r.test(m))?.[1] || m;
 let running = null;
 export function sync(uid) {
   return running ||= (async () => {
@@ -17,8 +24,9 @@ export function sync(uid) {
         // keep it queued if it was edited again while being sent
         if (pending().find(x => x.id === row.id)?.updated_at === row.updated_at) drop(row.id);
       } catch (e) {
-        if (!e.status || e.status === 401) break;
-        enqueue({ ...row, error: explain(e.message) });
+        if (!e.status || e.status === 401 || e.status === 429 || e.status >= 500) break;
+        // do not overwrite a newer edit made while this one was being sent
+        if (pending().find(x => x.id === row.id)?.updated_at === row.updated_at) enqueue({ ...row, error: explain(e.message) });
       }
     }
   })().finally(() => running = null);

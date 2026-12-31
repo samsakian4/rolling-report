@@ -89,7 +89,7 @@ export function Manager({ me, onEdit, onDelete }) {
       </div>)}
     </>}
     {tab === 'users' && <>
-      {me.is_owner && <Invite />}
+      {me.is_owner && <><JoinCode /><Invite /></>}
       {Object.values(people).map(p => <div class="card">
         <h3>{fullName(p)} {!p.active && '(غیرفعال)'}</h3>
         <p>کد پرسنلی {p.personnel_code} · {p.email} · {p.role === 'manager' ? 'مدیر' : 'اپراتور'}</p>
@@ -100,6 +100,19 @@ export function Manager({ me, onEdit, onDelete }) {
       </div>)}
     </>}
   </>;
+}
+
+function JoinCode() {
+  const [code, setCode] = useState('');
+  const get = fresh => api.db('rpc/rr_join_code', { method: 'POST', body: { p_new: fresh } }).then(setCode).catch(e => alert(e.message));
+  return <div class="card"><h3>کد ثبت‌نام اپراتورها</h3>
+    <p>بدون این کد کسی نمی‌تواند در اپ ثبت‌نام کند. فقط به کارکنان بدهید؛ اگر کسی از شرکت رفت یا کد لو رفت، آن را عوض کنید.</p>
+    {code && <div class="auto" dir="ltr">{code}</div>}
+    <div class="row">
+      <button class="primary" onClick={() => code ? setCode('') : get(false)}>{code ? 'پنهان کردن' : 'نمایش کد'}</button>
+      <button onClick={() => confirm('کد قبلی باطل شود و کد جدید ساخته شود؟') && get(true)}>ساخت کد جدید</button>
+    </div>
+  </div>;
 }
 
 function Invite() {

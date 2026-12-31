@@ -52,7 +52,7 @@ function Control({ f, v, set }) {
     </select>;
   }
   if (f.type === 'auto') return <output class={v !== '' && v < 0 ? 'bad' : ''}>{v === '' ? '—' : v}</output>;
-  if (f.type === 'text') return <textarea rows="2" value={v} onInput={e => set(e.target.value)} />;
+  if (f.type === 'text') return <textarea rows="2" maxlength="1000" value={v} onInput={e => set(e.target.value)} />;
   if (f.type === 'time') return <TimeInput value={v} onChange={set} />;
   if (f.type === 'coil') return <CoilInput value={v} onChange={set} />;
   const clean = s => latin(s).replace(/[^\d.]/g, '');

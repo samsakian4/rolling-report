@@ -1,6 +1,6 @@
 import { fieldsFor, show, label, has, MACHINES, SHIFTS, PASSES, PROCESSES, STOPS } from './fields.js';
 import { problems, coverage, byTime } from './check.js';
-import { jstr } from './date.js';
+import { jstr, iso, clock } from './date.js';
 
 export async function exportExcel(entries, people, from, to) {
   const { default: Excel } = await import('exceljs');
@@ -15,6 +15,8 @@ export async function exportExcel(entries, people, from, to) {
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: head.length } };
   };
   const who = id => people[id] ? `${people[id].first_name} ${people[id].last_name}` : '';
+  // when the server first got the record: shows late offline syncs
+  const received = t => t ? `${jstr(iso(new Date(t)))} ${clock(t)}` : '';
   const sorted = [...entries].sort(byTime);
   const lead = e => [jstr(e.report_date), label(SHIFTS, e.shift), e.data.start || '', e.data.end || ''];
   const leadHead = ['تاریخ','شیفت','شروع','پایان'];
@@ -22,8 +24,8 @@ export async function exportExcel(entries, people, from, to) {
     const v = show(f, e.data);
     return ['number','auto','signed'].includes(f.type) && has(v) && !isNaN(v) ? Number(v) : v;
   };
-  const tail = e => [who(e.user_id), people[e.user_id]?.personnel_code || '', problems(e).map(p => p.text).join(' | ') || 'کامل'];
-  const tailHead = ['اپراتور','کد پرسنلی','وضعیت'];
+  const tail = e => [who(e.user_id), people[e.user_id]?.personnel_code || '', problems(e).map(p => p.text).join(' | ') || 'کامل', received(e.received_at)];
+  const tailHead = ['اپراتور','کد پرسنلی','وضعیت','زمان رسیدن به سرور'];
   const n = (e, k) => has(e.data[k]) && !isNaN(e.data[k]) ? Number(e.data[k]) : '';
 
   sheet('کلی', [...leadHead, 'دستگاه','نوع','شماره کویل','پاس / فرایند','وزن ورودی','وزن خروجی','باقی‌مانده','ضایعات','کد توقف','توضیحات', ...tailHead],

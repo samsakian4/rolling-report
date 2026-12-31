@@ -10,6 +10,7 @@ const ERRORS = {
 export const errorText = e => ERRORS[e.code] || (e.status === 429 ? 'کمی صبر کنید و دوباره تلاش کنید' : e.message);
 
 const Input = ({ label, name, ...p }) => <label>{label}<input name={name} required {...p} /></label>;
+const LIMIT = { name: 60, code: 30 };
 
 export function Auth({ needProfile, recovery, email: known, onDone }) {
   const [mode, setMode] = useState('login');
@@ -21,9 +22,11 @@ export function Auth({ needProfile, recovery, email: known, onDone }) {
     const v = Object.fromEntries(new FormData(ev.currentTarget));
     const mail = (v.email || '').trim().toLowerCase(), pass = latin(v.password || '');
     const invite = latin(v.invite || '').trim();
+    const join = latin(v.join || '').trim();
     const profile = () => api.db(invite ? 'rpc/rr_register_manager' : 'rpc/rr_register_profile', { method: 'POST',
-      body: { p_first: v.first, p_last: v.last, p_code: latin(v.code).trim(), ...(invite && { p_invite: invite }) } })
-      .catch(e => { throw /invalid_invite/.test(e.message) ? new api.ApiError('کد دعوت اشتباه، استفاده‌شده یا منقضی است', 400)
+      body: { p_first: v.first, p_last: v.last, p_code: latin(v.code).trim(), ...(invite ? { p_invite: invite } : { p_join: join }) } })
+      .catch(e => { throw /invalid_join/.test(e.message) ? new api.ApiError('کد ثبت‌نام شرکت اشتباه است؛ کد را از مدیر بگیرید', 400)
+        : /invalid_invite/.test(e.message) ? new api.ApiError('کد دعوت اشتباه، استفاده‌شده یا منقضی است', 400)
         : /personnel_code|duplicate/.test(e.message) ? new api.ApiError('این کد پرسنلی قبلاً ثبت شده است', 409) : e; });
     setBusy(true); setMsg('');
     try {
@@ -47,14 +50,16 @@ export function Auth({ needProfile, recovery, email: known, onDone }) {
     <form onSubmit={submit} key={view} class="card">
       <h2>{title}</h2>
       {['register','manager','profile'].includes(view) && <>
-        <Input label="نام" name="first" autocomplete="given-name" />
-        <Input label="نام خانوادگی" name="last" autocomplete="family-name" />
-        <Input label="کد پرسنلی" name="code" inputmode="numeric" />
+        <Input label="نام" name="first" autocomplete="given-name" maxlength={LIMIT.name} />
+        <Input label="نام خانوادگی" name="last" autocomplete="family-name" maxlength={LIMIT.name} />
+        <Input label="کد پرسنلی" name="code" inputmode="numeric" maxlength={LIMIT.code} />
       </>}
       {['login','register','manager','forgot'].includes(view) && <Input label="ایمیل" name="email" type="email" dir="ltr" autocomplete="email" />}
       {['login','register','manager','reset'].includes(view) && <Input label={view === 'reset' ? 'رمز جدید' : 'رمز'} name="password" type="password" dir="ltr" minlength={view === 'login' ? undefined : 8} autocomplete={view === 'login' ? 'current-password' : 'new-password'} />}
       {(view === 'register' || view === 'manager') && <Input label="تکرار رمز" name="password2" type="password" dir="ltr" autocomplete="new-password" />}
+      {view === 'register' && <Input label="کد ثبت‌نام شرکت (از مدیر بگیرید)" name="join" dir="ltr" autocomplete="off" />}
       {view === 'manager' && <Input label="کد دعوت مدیر" name="invite" dir="ltr" autocomplete="off" />}
+      {view === 'profile' && <label>کد ثبت‌نام شرکت (اپراتور)<input name="join" dir="ltr" autocomplete="off" /></label>}
       {view === 'profile' && <label>کد دعوت مدیر (فقط برای مدیران)<input name="invite" dir="ltr" autocomplete="off" /></label>}
       {msg && <p class="msg">{msg}</p>}
       <button class="primary" disabled={busy}>{busy ? '…' : title}</button>

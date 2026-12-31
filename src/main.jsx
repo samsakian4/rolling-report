@@ -13,6 +13,8 @@ import './style.css';
 
 const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+// Company data kept on the phone is removed when the account leaves it (shared phones). Unsent reports stay.
+const wipe = () => Object.keys(localStorage).filter(k => ['me', 'mine', 'recent', 'names', 'machine'].includes(k) || k.startsWith('draft:')).forEach(k => localStorage.removeItem(k));
 
 function App() {
   const [state, setState] = useState(() => load('me') ? { me: load('me') } : { loading: true });
@@ -20,20 +22,28 @@ function App() {
     try {
       const s = await api.session();
       if (s && api.recovering) return setState({ recovery: true });
-      if (!s?.user) { localStorage.removeItem('me'); localStorage.removeItem('mine'); return setState({}); }
+      if (!s?.user) { wipe(); return setState({}); }
       const [me] = await api.db(`rr_profiles?id=eq.${s.user.id}`);
-      if (me) save('me', me);
+      if (!me?.active) wipe();
+      if (me?.active) save('me', me);
       setState({ me, email: s.user.email, needProfile: !me });
     } catch (e) {
       const me = load('me');
       setState(me && e.status !== 401 ? { me } : { error: e.status === 401 ? '' : e.message });
     }
   }, []);
-  useEffect(() => { api.onRecovery(refresh); refresh(); }, []);
+  useEffect(() => {
+    api.onRecovery(refresh); refresh();
+    // picks up a disabled account, changed role or ended session while the app stays open
+    const check = () => document.visibilityState === 'visible' && load('me') && refresh();
+    const t = setInterval(check, 120000);
+    document.addEventListener('visibilitychange', check);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', check); };
+  }, []);
   const logout = async () => {
     if (queue.pending(state.me.id).length && !confirm('گزارش ارسال‌نشده دارید. روی همین گوشی می‌ماند. خارج می‌شوید؟')) return;
     try { await api.signOut(); } catch (e) { return alert(e.message); }
-    ['me', 'mine', 'recent', 'names', 'draft:production', 'draft:stop'].forEach(k => localStorage.removeItem(k));
+    wipe();
     setState({});
   };
   if (state.loading) return <p class="center">…</p>;
@@ -53,10 +63,11 @@ function Home({ me, logout }) {
   const [recent, setRecent] = useState(() => load('recent') || []);
   const [names, setNames] = useState(() => load('names') || {});
   const [online, setOnline] = useState(true), [, setTick] = useState(0);
-  const busy = useRef(false);
+  const busy = useRef(false), again = useRef(false), alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
 
   const reload = useCallback(async () => {
-    if (busy.current) return;
+    if (busy.current) { again.current = true; return; }
     busy.current = true;
     try {
       await queue.sync(me.id);
@@ -65,12 +76,15 @@ function Home({ me, logout }) {
         api.dbAll(`rr_entries?user_id=eq.${me.id}&order=created_at.desc,id`),
         api.dbAll(`rr_entries?report_date=gte.${iso(since)}&order=created_at.desc,id`),
         api.db('rpc/rr_names', { method: 'POST', body: {} })]);
+      // logged out while loading: do not put the data back on the phone
+      if (!alive.current) return;
       const map = Object.fromEntries(n.map(x => [x.id, `${x.first_name} ${x.last_name}`]));
       setMine(a); setRecent(b); setNames(map); setOnline(true);
       try { save('mine', a); save('recent', b); save('names', map); } catch {}
     } catch { setOnline(false); }
     busy.current = false;
     setTick(t => t + 1);
+    if (again.current && alive.current) { again.current = false; reload(); }
   }, [me.id]);
   useEffect(() => {
     reload();
@@ -111,8 +125,13 @@ function Home({ me, logout }) {
     if (full.user_id === me.id) queue.enqueue(full);
     else {
       const { id, user_id, created_at, ...patch } = full;
-      await api.db(`rr_entries?id=eq.${id}`, { method: 'PATCH', body: patch });
+      const done = await api.db(`rr_entries?id=eq.${id}`, { method: 'PATCH', body: patch, prefer: 'return=representation' });
+      if (!done.length) throw new Error('این گزارش دیگر وجود ندارد یا اجازه ویرایش ندارید');
     }
+  }
+  function discard(e) {
+    if (!confirm('این تغییر هنوز روی سرور ثبت نشده و حذف آن برگشت‌پذیر نیست. اگر باید ثبت شود اول مقادیرش را به مدیر بدهید. حذف شود؟')) return;
+    queue.drop(e.id); setTick(t => t + 1); reload();
   }
   async function remove(e) {
     if (!confirm('این گزارش برای همیشه حذف شود؟')) return false;
@@ -134,7 +153,7 @@ function Home({ me, logout }) {
 
   const edit = (e, extra) => key => setForm({ initial: e, focus: key, ...extra });
   const card = e => <Card key={e.id} e={e} who={who(e.user_id)} manager={manager}
-    onEdit={e.user_id === me.id || manager ? edit(e) : null} onDelete={e.user_id === me.id || manager ? () => remove(e) : null} />;
+    onEdit={e.user_id === me.id || manager ? edit(e) : null} onDelete={e.user_id === me.id || manager ? () => remove(e) : null} onDiscard={() => discard(e)} />;
 
   return <main class={view === 'ops' ? 'ops' : ''}>
     <header class="bar">
@@ -157,7 +176,8 @@ function Home({ me, logout }) {
   </main>;
 }
 
-render(<App />, document.getElementById('app'));
+// refuse to run inside another site's frame (clickjacking)
+if (window.top === window.self) render(<App />, document.getElementById('app'));
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   // reload once when a newer version takes over (form drafts are kept on the phone)
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
