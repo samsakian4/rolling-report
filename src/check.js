@@ -12,8 +12,6 @@ export function problems(e) {
     else if (f.type === 'signed' && has(d[f.key]) && !/^[+-](\d|\.\d)/.test(d[f.key])) add(f.key, `مثبت یا منفی بودن ${f.title} را انتخاب کنید`, true);
     else if (f.req && !has(d[f.key])) add(f.type === 'auto' ? 'radius' : f.key, `${f.title} قید نشده`, f.must);
   }
-  if (has(d.rem_width) !== has(d.rem_radius))
-    add(has(d.rem_width) ? 'rem_radius' : 'rem_width', `${has(d.rem_width) ? 'شعاع' : 'عرض'} باقی‌مانده قید نشده`);
   if (Number(d.marks_new || 0) + Number(d.marks_old || 0) > 0 && !has(d.mark_code)) add('mark_code', 'کد علامت قید نشده');
   if (has(d.in_thickness) && has(d.out_thickness) && Number(d.in_thickness) < Number(d.out_thickness))
     add('in_thickness', 'ضخامت ورودی نباید کمتر از ضخامت خروجی باشد', true);

@@ -29,8 +29,9 @@ const notes = f('notes','شرح عملیات / توضیحات','text');
 const OUT = { group: 'out' }, REM = { group: 'rem' };
 export const GROUPS = { out: 'اطلاعات کویل خروجی', rem: 'باقی‌مانده' };
 const radius = num('radius','شعاع خروجی','میلی‌متر',{...R, ...OUT});
-const outWeight = f('out_weight','وزن کویل خروجی (خودکار)','auto',{unit:'کیلو', ...OUT});
-const remaining = [num('rem_width','عرض باقی‌مانده','میلی‌متر',REM), num('rem_radius','شعاع باقی‌مانده','میلی‌متر',REM),
+const outWeight = f('out_weight','وزن خروجی','auto',{unit:'کیلو', ...OUT});
+// what is left is the input coil, so its width is never asked again
+const remaining = [num('rem_radius','شعاع باقی‌مانده','میلی‌متر',REM),
  f('remaining','وزن باقی‌مانده (خودکار)','auto',{unit:'کیلو', ...REM})];
 const scrap = f('scrap','ضایعات (خودکار)','auto',{unit:'کیلو'});
 const MILL = [
@@ -40,7 +41,7 @@ const MILL = [
  num('final_thickness','ضخامت نهایی','میکرون',R),
  num('in_thickness','ضخامت ورودی','میکرون',R), num('out_thickness','ضخامت خروجی','میکرون',R),
  num('in_weight','وزن ورودی','کیلو',R),
- num('width','عرض خروجی','میلی‌متر',{...R, ...OUT}), radius, outWeight, ...remaining, scrap,
+ num('width','عرض کویل','میلی‌متر',{...R, ...OUT}), radius, outWeight, ...remaining, scrap,
  num('speed','میانگین سرعت دستگاه','',R), num('preload','فشار پریلود','',R),
  num('unwind','کشش بازکن','',R), num('rewind','کشش جمع‌کن','',R),
  f('banding','بندینگ','signed',R),
@@ -75,7 +76,8 @@ export function derive(machine, kind, d) {
   if (kind === 'stop') return d;
   // records saved before these size fields existed keep their typed weights
   const out = d.radius !== undefined ? weightOf(isDoubler(machine) ? d.out_width : d.width, d.radius) : d.out_weight ?? '';
-  const rem = d.rem_radius !== undefined || d.rem_width !== undefined ? weightOf(d.rem_width, d.rem_radius) : d.remaining ?? '';
+  // a mill keeps the coil's width; a doubler may change it, so the leftover uses the input width
+  const rem = d.rem_radius !== undefined ? weightOf(isDoubler(machine) ? d.in_width : d.width, d.rem_radius) : d.remaining ?? '';
   const sc = has(d.in_weight) && has(out) ? round(Number(d.in_weight) - out - Number(rem || 0)) : '';
   return { ...d, out_weight: out, remaining: rem, scrap: sc };
 }

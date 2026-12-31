@@ -83,7 +83,11 @@ export function EntryForm({ initial, kind: newKind, focus, manager, entries, coi
   const thickKey = isDoubler(machine) ? 'thickness' : 'final_thickness';
   const coilThick = history.map(e => e.data.final_thickness ?? e.data.thickness).find(has);
   const autoThick = kind !== 'stop' && data[thickKey] === undefined && coilThick !== undefined;
-  const full = { ...data, ...(data.start === undefined && lastEnd && { start: lastEnd }), ...(autoThick && { [thickKey]: coilThick }) };
+  // mill width does not change: take it from this coil's history, else from the machine's previous record
+  const lastWidth = history.map(e => e.data.width).find(has)
+    ?? sameShift.filter(e => e.machine === machine).sort(byTime).reverse().map(e => e.data.width).find(has);
+  const autoWidth = kind !== 'stop' && machine && !isDoubler(machine) && data.width === undefined && lastWidth !== undefined;
+  const full = { ...data, ...(data.start === undefined && lastEnd && { start: lastEnd }), ...(autoThick && { [thickKey]: coilThick }), ...(autoWidth && { width: lastWidth }) };
   const d = machine ? derive(machine, kind, full) : full;
   const entry = { ...initial, report_date: when.date, shift: when.shift, machine, kind, data: d };
   const issues = problems(entry);
@@ -140,10 +144,12 @@ export function EntryForm({ initial, kind: newKind, focus, manager, entries, coi
   }
 
   const fields = machine ? fieldsFor(machine, kind) : [];
-  const field = f => <div key={f.key} data-key={f.key} class={'fld' + (f.chips || f.groups || f.type === 'text' || f.type === 'auto' && f.group ? ' wide' : '') + (asked && issues.some(p => p.key === f.key) ? ' err' : '')}>
+  const field = f => <div key={f.key} data-key={f.key} class={'fld' + (f.chips || f.groups || f.type === 'text' || f.group && (f.type === 'auto' || f.key === 'rem_radius') ? ' wide' : '') + (asked && issues.some(p => p.key === f.key) ? ' err' : '')}>
     <label>{f.title}{f.unit && <small> ({f.unit})</small>}{f.req && f.type !== 'auto' && <i> *</i>}</label>
     <Control f={f} v={d[f.key] ?? ''} set={v => set(f.key, v)} />
     {autoThick && f.key === thickKey && <small>از سابقه این کویل؛ قابل تغییر</small>}
+    {autoWidth && f.key === 'width' && <small>از گزارش قبلی؛ قابل تغییر</small>}
+    {f.key === 'remaining' && <small>با {isDoubler(machine) ? 'عرض ورودی' : 'عرض همین کویل'} حساب می‌شود</small>}
     {f.key === 'out_weight' && <small>قطر کر {CORE_DIAMETER} · چگالی {DENSITY}</small>}
     {f.key === 'coil' && history.length > 0 && <details class="box" open>
       <summary>سابقه کویل {coil} ({history.length})</summary><Mini list={history} who={who} full /></details>}
