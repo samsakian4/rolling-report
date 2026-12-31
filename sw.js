@@ -1,5 +1,5 @@
-const C='app-xceljsminzv4WEG7cjsassetsindexpELvbN1css',F=["/rolling-report/","/rolling-report/manifest.webmanifest","/rolling-report/icon-192.png","/rolling-report/assets/index-lCoRi37K.js","/rolling-report/assets/exceljs.min-zv4WEG7c.js","/rolling-report/assets/index-pELvbN-1.css"];
+const C='app-0c9a94a01d462312',F=["/rolling-report/","/rolling-report/manifest.webmanifest","/rolling-report/icon-192.png","/rolling-report/assets/index-9gwu2dLZ.js","/rolling-report/assets/exceljs.min-DkDl5gAz.js","/rolling-report/assets/index-pELvbN-1.css"];
 addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>skipWaiting())));
-addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
+addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C&&x.startsWith('app-')).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
-if(e.request.mode==='navigate')e.respondWith(fetch(e.request).catch(()=>caches.match('/rolling-report/')));else e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)))});
+if(e.request.mode==='navigate')e.respondWith(fetch(e.request).catch(()=>caches.match('/rolling-report/',{ignoreVary:true})));else e.respondWith(caches.match(e.request,{ignoreVary:true}).then(r=>r||fetch(e.request)))});
